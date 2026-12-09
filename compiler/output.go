@@ -63,6 +63,15 @@ func GenerateBytecode(compiler *BytecodeCompiler) {
 	}
 
 	nameTable := make(map[string]uint32)
+	// The names in the order the body first names them: the table's order when no __register_checksums__ pins one.
+	// (Not the map's iteration order - Go randomises that, so the same source compiled to a different file each run.)
+	var nameTableFirstSeen []string
+	addName := func(name string, checksum uint32) {
+		if _, ok := nameTable[name]; !ok {
+			nameTableFirstSeen = append(nameTableFirstSeen, name)
+		}
+		nameTable[name] = checksum
+	}
 
 	// Explicit trailing-name-table order, populated by __register_checksums__
 	// directives (which the decompiler emits to pin the table to the original's
@@ -513,7 +522,7 @@ func GenerateBytecode(compiler *BytecodeCompiler) {
 				if i < len(entryData.Hashes) && entryData.Hashes[i] >= 0 {
 					checksum = uint32(entryData.Hashes[i])
 				}
-				nameTable[name] = checksum
+				addName(name, checksum)
 				if !nameTableOrderSeen[name] {
 					nameTableOrderSeen[name] = true
 					nameTableOrder = append(nameTableOrder, name)
@@ -646,7 +655,7 @@ func GenerateBytecode(compiler *BytecodeCompiler) {
 		} else {
 			name := data.ChecksumToken.Data
 			checksum = StringToChecksum(name)
-			nameTable[name] = checksum
+			addName(name, checksum)
 		}
 
 		writeLittleUint32(checksum)
@@ -759,14 +768,14 @@ func GenerateBytecode(compiler *BytecodeCompiler) {
 			for _, name := range nameTableOrder {
 				writeNameTableEntry(nameTable[name], name)
 			}
-			for name, checksum := range nameTable {
+			for _, name := range nameTableFirstSeen {
 				if !nameTableOrderSeen[name] {
-					writeNameTableEntry(checksum, name)
+					writeNameTableEntry(nameTable[name], name)
 				}
 			}
 		} else {
-			for name, checksum := range nameTable {
-				writeNameTableEntry(checksum, name)
+			for _, name := range nameTableFirstSeen {
+				writeNameTableEntry(nameTable[name], name)
 			}
 		}
 	}
